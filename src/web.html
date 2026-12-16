@@ -1,0 +1,127 @@
+<!doctype html><html lang="nl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DraveLink</title>
+<style>
+ :root{--bg:#0e0e11;--panel:#15151b;--panel2:#0a0a0c;--silver:#d4d4d4;--accent:#6fa3d6;--mute:#8b909a;}
+ *{box-sizing:border-box;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;}
+ html,body{margin:0;height:100%;background:var(--bg);color:var(--silver);}
+ #app{display:none;height:100%;grid-template-rows:auto 1fr auto;}
+ header{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--panel);border-bottom:1px solid #20202a;}
+ header .logo{width:26px;height:26px;border-radius:6px;background:var(--accent);}
+ header b{font-size:18px;}
+ #wrap{display:flex;min-height:0;}
+ #side{width:38%;max-width:280px;background:var(--panel2);border-right:1px solid #20202a;overflow:auto;padding:8px;}
+ .pitem{padding:11px 12px;border-radius:9px;cursor:pointer;margin-bottom:4px;}
+ .pitem:hover{background:#16161d;} .pitem.sel{background:var(--accent);color:#07121d;}
+ #main{flex:1;display:flex;flex-direction:column;min-width:0;}
+ #title{padding:10px 14px;font-weight:600;border-bottom:1px solid #20202a;}
+ #log{flex:1;overflow:auto;padding:12px;}
+ .msg{margin:8px 0;} .msg .who{font-weight:700;} .msg.me{text-align:right;} .msg.me .who{color:var(--accent);}
+ .msg .tm{color:var(--mute);font-size:12px;margin-left:6px;}
+ .bubble{display:inline-block;background:#16161d;padding:8px 11px;border-radius:12px;max-width:80%;
+         word-break:break-word;white-space:pre-wrap;margin-top:3px;}
+ .msg.me .bubble{background:#1d2a38;}
+ a{color:var(--accent);}
+ #bar{display:flex;gap:8px;padding:10px;border-top:1px solid #20202a;background:var(--panel);}
+ #txt{flex:1;background:var(--panel2);border:1px solid #2a2a36;border-radius:10px;padding:11px;color:var(--silver);font-size:16px;}
+ button{background:#1b1b22;border:1px solid #2a2a36;border-radius:10px;padding:11px 14px;color:var(--silver);font-size:15px;cursor:pointer;}
+ button.cta{background:var(--accent);color:#07121d;border:none;font-weight:700;}
+ #join{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);}
+ #joinbox{background:var(--panel);border:1px solid #20202a;border-radius:16px;padding:24px;width:min(92vw,360px);text-align:center;}
+ #joinbox h1{margin:0 0 4px;font-size:22px;} #joinbox p{color:var(--mute);margin:0 0 16px;}
+ #nm{width:100%;background:var(--panel2);border:1px solid #2a2a36;border-radius:10px;padding:12px;color:var(--silver);font-size:16px;margin-bottom:12px;}
+</style></head><body>
+<div id="join"><div id="joinbox">
+  <h1>DraveLink</h1><p>Kies een naam om mee te doen</p>
+  <input id="nm" placeholder="Jouw naam" autofocus>
+  <button class="cta" style="width:100%" onclick="doJoin()">Meedoen</button>
+</div></div>
+<div id="app">
+  <header><div class="logo"></div><b>DraveLink</b></header>
+  <div id="wrap">
+    <div id="side"></div>
+    <div id="main">
+      <div id="title">Groep</div>
+      <div id="log"></div>
+      <div id="bar">
+        <input id="txt" placeholder="Typ een bericht…" onkeydown="if(event.key==='Enter')send()">
+        <button onclick="pickFile()">📎</button>
+        <button class="cta" onclick="send()">Versturen</button>
+        <input id="file" type="file" style="display:none" onchange="upload()">
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+var SID=null, NAME=null, since=0, target="group", peers=[], byKey={group:[]};
+function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+function keyFor(m){ if(m.scope==='group')return 'group'; return (m.frm===SID)?m.to:m.frm; }
+function doJoin(){
+  var n=document.getElementById('nm').value.trim(); if(!n)return;
+  fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n})})
+   .then(r=>r.json()).then(d=>{ SID=d.sid; NAME=n;
+     document.getElementById('join').style.display='none';
+     document.getElementById('app').style.display='grid';
+     document.getElementById('app').style.height='100%';
+     poll(); });
+}
+function renderPeers(){
+  var s=document.getElementById('side'); s.innerHTML='';
+  var g=document.createElement('div'); g.className='pitem'+(target==='group'?' sel':'');
+  g.textContent='👥  Groep'; g.onclick=function(){target='group';draw();renderPeers();}; s.appendChild(g);
+  peers.forEach(function(p){ if(p.uuid===SID)return;
+    var d=document.createElement('div'); d.className='pitem'+(target===p.uuid?' sel':'');
+    d.textContent='🟢  '+p.name; d.onclick=function(){target=p.uuid;draw();renderPeers();}; s.appendChild(d); });
+}
+function nameOf(uid){ for(var i=0;i<peers.length;i++)if(peers[i].uuid===uid)return peers[i].name; return '?'; }
+function draw(){
+  var titleEl=document.getElementById('title');
+  titleEl.textContent = target==='group' ? '👥  Groep — iedereen' : ('💬  '+nameOf(target));
+  var log=document.getElementById('log'); log.innerHTML='';
+  (byKey[target]||[]).forEach(function(m){
+    var me=(m.frm===SID); var div=document.createElement('div'); div.className='msg'+(me?' me':'');
+    var tm=new Date(m.ts*1000).toTimeString().slice(0,5);
+    var head='<span class="who">'+esc(me?'Ik':m.name)+'</span><span class="tm">'+tm+'</span>';
+    var body;
+    if(m.file){
+      var url='/api/file/'+m.file.id;
+      if(/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(m.file.name)){
+        body='<div class="bubble"><a href="'+url+'" target="_blank">'
+          +'<img src="'+url+'" style="max-width:240px;max-height:240px;border-radius:8px;display:block"></a>'
+          +'<div class="tm">'+esc(m.file.name)+' · '+fmtSize(m.file.size)
+          +' · <a href="'+url+'" download>Downloaden</a></div></div>';
+      } else {
+        body='<div class="bubble">📎 '+esc(m.file.name)+' <span class="tm">'+fmtSize(m.file.size)
+          +'</span><br><a href="'+url+'" download>Downloaden</a></div>';
+      }
+    }
+    else { body='<div class="bubble">'+esc(m.text)+'</div>'; }
+    div.innerHTML=head+'<br>'+body; log.appendChild(div);
+  });
+  log.scrollTop=log.scrollHeight;
+}
+function fmtSize(n){var u=['B','KB','MB','GB'],i=0;n=Number(n);while(n>=1024&&i<3){n/=1024;i++;}return (i===0?n.toFixed(0):n.toFixed(1))+' '+u[i];}
+function poll(){
+  fetch('/api/events?sid='+SID+'&since='+since).then(r=>r.json()).then(d=>{
+    peers=d.peers; 
+    d.events.forEach(function(m){ var k=keyFor(m); (byKey[k]=byKey[k]||[]).push(m); });
+    if(d.events.length){ since=d.seq; draw(); }
+    renderPeers();
+    poll();
+  }).catch(function(){ setTimeout(poll,1500); });
+}
+function send(){
+  var el=document.getElementById('txt'); var v=el.value.trim(); if(!v)return; el.value='';
+  var scope = target==='group'?'group':'private';
+  fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({sid:SID,scope:scope,to:target,text:v})});
+}
+function pickFile(){ document.getElementById('file').click(); }
+function upload(){
+  var f=document.getElementById('file').files[0]; if(!f)return;
+  var scope=target==='group'?'group':'private';
+  fetch('/api/upload?sid='+SID+'&scope='+scope+'&to='+encodeURIComponent(target)+'&name='+encodeURIComponent(f.name),
+    {method:'POST',body:f}).then(function(){ document.getElementById('file').value=''; });
+}
+window.addEventListener('beforeunload',function(){ if(SID)navigator.sendBeacon('/api/leave?sid='+SID); });
+</script></body></html>

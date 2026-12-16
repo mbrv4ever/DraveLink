@@ -1,0 +1,26 @@
+[package]
+name = "DraveLink"
+version = "1.0.0"
+edition = "2021"
+description = "DraveLink - chatten en bestanden delen op je eigen netwerk (Dravenlock, Roger & Claudio)"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+eframe = { version = "=0.33.3", default-features = false, features = ["default_fonts", "glow"] }
+sys-locale = "0.3"
+serde_json = "1"
+tiny_http = "0.12"
+if-addrs = "0.13"
+rfd = "0.15"
+image = { version = "0.25", default-features = false, features = ["png"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

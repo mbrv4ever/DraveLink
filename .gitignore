@@ -1,11 +1,5 @@
-__pycache__/
-*.pyc
-venv/
-.venv/
-.build-venv/
-build/
-dist/
-*.spec
-*.log
+target/
+cache/
+_dravelink_share/
 *config*.json
-*-data/
+*.log
